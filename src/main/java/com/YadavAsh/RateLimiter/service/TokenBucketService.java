@@ -1,5 +1,6 @@
 package com.YadavAsh.RateLimiter.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -10,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 
 @Service
+@Slf4j
 public class TokenBucketService {
     @Autowired
     public RedisTemplate<String,Integer> redisTemplate;
@@ -19,19 +21,25 @@ public class TokenBucketService {
 
 
     public boolean isAllowed(String clientId) {
-        String tokenKey = "token_bucket:tokens:" + clientId;
-        String timestampKey = "token_bucket:timestamp:" + clientId;
+        try {
+            String tokenKey = "token_bucket:tokens:" + clientId;
+            String timestampKey = "token_bucket:timestamp:" + clientId;
 
-        RedisScript<Long> script = RedisScript.of(RATE_LIMIT_SCRIPT, Long.class);
+            RedisScript<Long> script = RedisScript.of(RATE_LIMIT_SCRIPT, Long.class);
 
-        Long result = redisTemplate.execute(
-                script,
-                Arrays.asList(tokenKey, timestampKey),
-                String.valueOf(MAX_TOKEN),
-                String.valueOf(REFILL_RATE)
-        );
+            Long result = redisTemplate.execute(
+                    script,
+                    Arrays.asList(tokenKey, timestampKey),
+                    String.valueOf(MAX_TOKEN),
+                    String.valueOf(REFILL_RATE)
+            );
 
-        return result != null && result == 1L;
+            return result != null && result == 1L;
+        }
+        catch (Exception e) {
+            log.error("Redis unavailable — failing closed for clientId: {}", clientId, e);
+            return false;
+        }
     }
 
     private static final String RATE_LIMIT_SCRIPT = """
